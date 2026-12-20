@@ -26,6 +26,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 class BPFWE_Sorting_Widget extends \Elementor\Widget_Base {
 
 	/**
+	 * Get frontend settings, with the target selector reduced to a plain CSS selector.
+	 *
+	 * @return array
+	 */
+	public function get_frontend_settings() {
+		return \BPFWE\Inc\Classes\BPFWE_Helper::sanitize_frontend_target_settings( parent::get_frontend_settings() );
+	}
+
+	/**
 	 * Get widget name.
 	 *
 	 * Retrieve Sorting Widget widget name.

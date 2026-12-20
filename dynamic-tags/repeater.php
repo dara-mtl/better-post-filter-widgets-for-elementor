@@ -366,6 +366,28 @@ class Repeater extends Tag {
 	 * Render dynamic tag output.
 	 */
 	public function render() {
+		$source = $this->get_settings( 'field_source' );
+
+		if ( 'user' !== $source && 'author' !== $source ) {
+			$this->render_entries();
+			return;
+		}
+
+		$user_id  = absint( $this->get_settings( 'user_id' ) );
+		$owner_id = $user_id ? $user_id : get_current_user_id();
+		if ( 'author' === $source ) {
+			$owner_id = is_author() ? get_queried_object_id() : (int) get_the_author_meta( 'ID' );
+		}
+
+		ob_start();
+		$this->render_entries();
+		echo BPFWE_Helper::protect_profile_text( ob_get_clean(), $owner_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in render_entries().
+	}
+
+	/**
+	 * Print the repeater entries.
+	 */
+	private function render_entries() {
 		$settings           = $this->get_settings_for_display();
 		$key                = sanitize_key( $settings['custom_key'] );
 		$source             = $settings['field_source'];

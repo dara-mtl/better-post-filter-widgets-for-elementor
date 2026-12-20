@@ -87,11 +87,51 @@ class BPFWE_Helper {
 	 * @return string Selector, or an empty string when no target is set.
 	 */
 	public static function bpfwe_get_target_selector( $settings ) {
-		if ( ! empty( $settings['target_widget'] ) ) {
-			return (string) $settings['target_widget'];
+		$target_widget = self::sanitize_target_selector( $settings['target_widget'] ?? '', 'target_widget' );
+
+		if ( '' !== $target_widget ) {
+			return $target_widget;
 		}
 
-		return ! empty( $settings['target_selector'] ) ? (string) $settings['target_selector'] : '';
+		return self::sanitize_target_selector( $settings['target_selector'] ?? '', 'target_selector' );
+	}
+
+	/**
+	 * Reduce a target setting to a plain CSS selector.
+	 *
+	 * @param mixed  $value Saved setting value.
+	 * @param string $key   'target_widget' or 'target_selector'.
+	 * @return string Selector, or an empty string when the value is not usable.
+	 */
+	public static function sanitize_target_selector( $value, $key = 'target_selector' ) {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+
+		if ( 'target_widget' === $key ) {
+			return preg_match( '/^\[data-id="[a-z0-9]+"\]$/i', $value ) ? $value : '';
+		}
+
+		// Entities are decoded first, since the browser decodes them before the value reaches JS.
+		$value = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return trim( str_replace( [ '<', '>' ], '', $value ) );
+	}
+
+	/**
+	 * Sanitize target settings in a widget's frontend (data-settings) settings.
+	 *
+	 * @param array $settings Frontend settings.
+	 * @return array
+	 */
+	public static function sanitize_frontend_target_settings( $settings ) {
+		foreach ( [ 'target_widget', 'target_selector' ] as $key ) {
+			if ( isset( $settings[ $key ] ) ) {
+				$settings[ $key ] = self::sanitize_target_selector( $settings[ $key ], $key );
+			}
+		}
+
+		return $settings;
 	}
 
 	/**
@@ -521,6 +561,60 @@ class BPFWE_Helper {
 		}
 
 		return $cache[ $author_id ];
+	}
+
+	/**
+	 * Remove the plugin's pager classes from markup written by limited authors.
+	 *
+	 * @param string $html Markup already passed through wp_kses_post().
+	 * @return string
+	 */
+	public static function strip_reserved_classes( $html ) {
+		if ( self::is_trusted_tag_author() || ! class_exists( '\WP_HTML_Tag_Processor' ) || false === stripos( $html, 'class' ) ) {
+			return $html;
+		}
+
+		$reserved  = [ 'pagination', 'pagination-filter', 'page-numbers', 'next', 'prev', 'load-more', 'load-more-filter', 'bpfwe-load-more-anchor' ];
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag() ) {
+			if ( null === $processor->get_attribute( 'class' ) ) {
+				continue;
+			}
+			foreach ( $reserved as $class_name ) {
+				$processor->remove_class( $class_name );
+			}
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Keep profile text from running as a shortcode when the profile owner cannot write one.
+	 *
+	 * Output from Elementor goes through the_content, so square brackets in a name or bio
+	 * would be parsed by do_shortcode(). Users who can edit posts already write shortcodes
+	 * freely, so their text is left alone.
+	 *
+	 * Hex entities are deliberate: do_shortcode() turns "&#91;" back into a bracket when it
+	 * finishes, block themes run it a second time on the whole template, and since WordPress 7
+	 * wp_kses_post() rewrites "&#091;" to "&#91;". "&#x5B;" survives all of these and still
+	 * displays as a bracket.
+	 *
+	 * @param mixed $value   Profile value, already escaped or passed through wp_kses_post().
+	 * @param int   $user_id ID of the user the value belongs to.
+	 * @return mixed
+	 */
+	public static function protect_profile_text( $value, $user_id ) {
+		if ( ! is_string( $value ) || ( false === strpos( $value, '[' ) && false === strpos( $value, ']' ) ) ) {
+			return $value;
+		}
+
+		if ( $user_id && user_can( $user_id, 'edit_posts' ) ) {
+			return $value;
+		}
+
+		return str_replace( [ '[', ']' ], [ '&#x5B;', '&#x5D;' ], $value );
 	}
 
 	/**

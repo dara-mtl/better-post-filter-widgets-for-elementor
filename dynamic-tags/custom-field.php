@@ -318,11 +318,17 @@ class Custom_Field extends Tag {
 		}
 
 		if ( is_array( $value ) ) {
-			echo esc_html( implode( ', ', $value ) );
+			$output = esc_html( implode( ', ', $value ) );
 		} elseif ( 'yes' === $need_autop ) {
-				echo wp_kses_post( wpautop( $value ) );
+			$output = wp_kses_post( wpautop( $value ) );
 		} else {
-			echo wp_kses_post( $value );
+			$output = wp_kses_post( $value );
 		}
+
+		if ( 'user' === $source || 'author' === $source ) {
+			$output = BPFWE_Helper::protect_profile_text( $output, $object_id );
+		}
+
+		echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 	}
 }

@@ -172,6 +172,6 @@ class Author_Info_Meta extends Tag {
 			$value = get_the_author_meta( $key );
 		}
 
-		echo wp_kses_post( $value );
+		echo BPFWE_Helper::protect_profile_text( wp_kses_post( $value ), $author_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Passed through wp_kses_post() first.
 	}
 }

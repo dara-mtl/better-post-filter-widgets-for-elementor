@@ -196,6 +196,6 @@ class User_Meta extends Tag {
 			$value = get_the_author_meta( $key, $user_id );
 		}
 
-		echo wp_kses_post( $value );
+		echo BPFWE_Helper::protect_profile_text( wp_kses_post( $value ), $user_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Passed through wp_kses_post() first.
 	}
 }

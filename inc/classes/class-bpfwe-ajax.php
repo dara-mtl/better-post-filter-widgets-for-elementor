@@ -18,6 +18,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class BPFWE_Ajax {
 	/**
+	 * Transient holding the custom field keys configured in published Elementor documents.
+	 *
+	 * @since 1.9.5
+	 */
+	const META_KEYS_TRANSIENT = 'bpfwe_configured_meta_keys';
+
+	/**
 	 * Holds the singleton instance.
 	 *
 	 * @var BPFWE_Ajax|null
@@ -267,6 +274,128 @@ class BPFWE_Ajax {
 	];
 
 	/**
+	 * Whether a post is behind a password the visitor has not entered.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private function is_password_blocked( $post_id ) {
+		return post_password_required( $post_id ) && ! current_user_can( 'edit_post', $post_id );
+	}
+
+	/**
+	 * Whether a custom field key may be used in a request's meta clauses or ordering.
+	 *
+	 * Ordinary keys are unchanged. A protected key (leading underscore, such as WooCommerce's
+	 * _price) is usable only when a published Elementor document sets it in a filter or sorting
+	 * widget, so the endpoint cannot be used to probe other protected fields.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @param string $key Custom field key.
+	 * @return bool
+	 */
+	private function is_meta_key_allowed( $key ) {
+		$key = (string) $key;
+
+		if ( '' === $key || ! is_protected_meta( $key, 'post' ) || current_user_can( 'edit_posts' ) ) {
+			return true;
+		}
+
+		return isset( $this->get_configured_meta_keys()[ strtolower( $key ) ] );
+	}
+
+	/**
+	 * Custom field keys set in the filter and sorting widgets of published Elementor documents.
+	 *
+	 * Built with one query and cached until an Elementor document changes, so unknown keys
+	 * in a request cost no database work.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @return array Lowercase keys as array keys.
+	 */
+	private function get_configured_meta_keys() {
+		static $keys = null;
+
+		if ( null !== $keys ) {
+			return $keys;
+		}
+
+		$cached = get_transient( self::META_KEYS_TRANSIENT );
+
+		if ( is_array( $cached ) ) {
+			$keys = $cached;
+			return $keys;
+		}
+
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Result is cached in a transient below.
+		$meta_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT pm.meta_id FROM {$wpdb->postmeta} AS pm INNER JOIN {$wpdb->posts} AS p ON p.ID = pm.post_id WHERE pm.meta_key = '_elementor_data' AND p.post_status = 'publish' AND ( pm.meta_value LIKE %s OR pm.meta_value LIKE %s )",
+				'%' . $wpdb->esc_like( '"meta_key":"' ) . '%',
+				'%' . $wpdb->esc_like( '"sort_by_meta":"' ) . '%'
+			)
+		);
+
+		$keys = [];
+
+		foreach ( $meta_ids as $meta_id ) {
+			// One document at a time keeps memory flat on large sites.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Result is cached in a transient below.
+			$data = (string) $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_id = %d", $meta_id ) );
+
+			if ( preg_match_all( '/"(?:meta_key|sort_by_meta)":"([^"\\\\]+)"/', $data, $matches ) ) {
+				foreach ( $matches[1] as $found ) {
+					$keys[ strtolower( $found ) ] = true;
+				}
+			}
+		}
+
+		set_transient( self::META_KEYS_TRANSIENT, $keys, 12 * HOUR_IN_SECONDS );
+
+		return $keys;
+	}
+
+	/**
+	 * Drop the configured-key cache when a document's Elementor data is saved or removed.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @param int|array $meta_ids  Meta ID(s).
+	 * @param int       $object_id Post ID.
+	 * @param string    $meta_key  Meta key.
+	 */
+	public function flush_meta_keys_on_meta( $meta_ids, $object_id, $meta_key ) {
+		if ( '_elementor_data' === $meta_key ) {
+			delete_transient( self::META_KEYS_TRANSIENT );
+		}
+	}
+
+	/**
+	 * Drop the configured-key cache when an Elementor document is published or unpublished.
+	 *
+	 * @since 1.9.5
+	 *
+	 * @param string   $new_status New post status.
+	 * @param string   $old_status Old post status.
+	 * @param \WP_Post $post       Post object.
+	 */
+	public function flush_meta_keys_on_status( $new_status, $old_status, $post ) {
+		if ( $new_status === $old_status || ( 'publish' !== $new_status && 'publish' !== $old_status ) ) {
+			return;
+		}
+
+		if ( metadata_exists( 'post', $post->ID, '_elementor_data' ) ) {
+			delete_transient( self::META_KEYS_TRANSIENT );
+		}
+	}
+
+	/**
 	 * Decide whether a requested post type may be queried.
 	 *
 	 * @since 1.8.9
@@ -333,7 +462,7 @@ class BPFWE_Ajax {
 
 		$template_id      = ! empty( $params['template_id'] ) ? absint( $params['template_id'] ) : '';
 		$page_id          = ! empty( $params['page_id'] ) ? absint( $params['page_id'] ) : '';
-		$current_url      = ! empty( $params['current_url'] ) ? sanitize_text_field( wp_unslash( $params['current_url'] ) ) : home_url( '/' );
+		$current_url      = ! empty( $params['current_url'] ) ? wp_validate_redirect( esc_url_raw( wp_unslash( $params['current_url'] ) ), home_url( '/' ) ) : home_url( '/' );
 		$widget_id        = ! empty( $params['widget_id'] ) ? sanitize_key( $params['widget_id'] ) : '';
 		$filter_widget_id = ! empty( $params['filter_widget'] ) ? sanitize_text_field( $params['filter_widget'] ) : '';
 		$inject_id        = ! empty( $params['inject_id'] ) ? sanitize_text_field( $params['inject_id'] ) : '';
@@ -378,6 +507,14 @@ class BPFWE_Ajax {
 			);
 		}
 
+		if ( $this->is_password_blocked( $document->get_main_id() ) ) {
+			return new WP_Error(
+				'rest_forbidden',
+				'You do not have permission to view this layout template.',
+				[ 'status' => 403 ]
+			);
+		}
+
 		$element_data = $document->get_elements_data();
 		$widget_data  = \Elementor\Utils::find_element_recursive( $element_data, $widget_id );
 
@@ -388,7 +525,7 @@ class BPFWE_Ajax {
 			if ( $page_document ) {
 				$page_status = get_post_status( $page_id );
 
-				if ( 'publish' === $page_status || current_user_can( 'read_post', $page_id ) ) {
+				if ( ( 'publish' === $page_status || current_user_can( 'read_post', $page_id ) ) && ! $this->is_password_blocked( $page_id ) ) {
 					$document     = $page_document;
 					$element_data = $document->get_elements_data();
 					$widget_data  = \Elementor\Utils::find_element_recursive( $element_data, $widget_id );
@@ -470,6 +607,15 @@ class BPFWE_Ajax {
 		$meta_key             = ! empty( $params['order_by_meta'] ) ? sanitize_key( $params['order_by_meta'] ) : '';
 		$order                = ! empty( $params['order'] ) && in_array( strtoupper( $params['order'] ), [ 'DESC', 'ASC' ], true ) ? strtoupper( sanitize_text_field( $params['order'] ) ) : '';
 		$order_by             = ! empty( $params['order_by'] ) ? sanitize_text_field( $params['order_by'] ) : '';
+
+		if ( '' !== $meta_key && ! $this->is_meta_key_allowed( $meta_key ) ) {
+			$meta_key = '';
+
+			if ( in_array( $order_by, [ 'meta_value', 'meta_value_num' ], true ) ) {
+				$order_by = '';
+			}
+		}
+
 		$search_terms         = ! empty( $params['search_query'] ) ? sanitize_text_field( $params['search_query'] ) : '';
 		$archive_search_terms = ! empty( $params['archive_search_query'] ) ? sanitize_text_field( $params['archive_search_query'] ) : '';
 		$dynamic_filtering    = ! empty( $params['dynamic_filtering'] ) ? filter_var( $params['dynamic_filtering'], FILTER_VALIDATE_BOOLEAN ) : false;
@@ -628,6 +774,10 @@ class BPFWE_Ajax {
 					$terms = ! empty( $value['terms'] ) && is_array( $value['terms'] ) ? array_map( 'sanitize_text_field', $value['terms'] ) : [ sanitize_text_field( $value['terms'] ) ];
 					$key   = sanitize_text_field( $value['taxonomy'] );
 
+					if ( ! $this->is_meta_key_allowed( $key ) ) {
+						continue;
+					}
+
 					if ( \BPFWE\Inc\Classes\BPFWE_Helper::acf_field_uses_serialized_storage( $key ) ) {
 						if ( count( $terms ) > 1 ) {
 							$serialized_group = [ 'relation' => 'OR' ];
@@ -659,6 +809,10 @@ class BPFWE_Ajax {
 			// Add INPUT field to query.
 			if ( ! empty( $custom_field_like_output ) && is_array( $custom_field_like_output ) ) {
 				foreach ( $custom_field_like_output as $value ) {
+					if ( ! $this->is_meta_key_allowed( sanitize_key( $value['taxonomy'] ) ) ) {
+						continue;
+					}
+
 					$meta_like_or[] = [
 						'key'     => sanitize_key( $value['taxonomy'] ),
 						'value'   => implode( ' ', array_map( 'sanitize_text_field', (array) $value['terms'] ) ),
@@ -671,6 +825,11 @@ class BPFWE_Ajax {
 			if ( ! empty( $custom_field_relational_output ) && is_array( $custom_field_relational_output ) ) {
 				foreach ( $custom_field_relational_output as $value ) {
 					$taxonomy_key = sanitize_key( $value['taxonomy'] );
+
+					if ( ! $this->is_meta_key_allowed( $taxonomy_key ) ) {
+						continue;
+					}
+
 					$term_ids     = array_map( 'absint', (array) $value['terms'] );
 					$row_logic    = in_array( strtoupper( $value['logic'] ?? '' ), [ 'AND', 'OR' ], true ) ? strtoupper( $value['logic'] ) : '';
 					if ( empty( $term_ids ) ) {
@@ -699,6 +858,10 @@ class BPFWE_Ajax {
 			// Add NUMERIC value field to query.
 			if ( ! empty( $numeric_output ) && is_array( $numeric_output ) ) {
 				foreach ( $numeric_output as $value ) {
+					if ( ! $this->is_meta_key_allowed( sanitize_key( $value['taxonomy'] ) ) ) {
+						continue;
+					}
+
 					$terms             = ! empty( $value['terms'] ) && is_array( $value['terms'] ) ? array_slice( array_map( 'sanitize_text_field', $value['terms'] ), 0, 2 ) : [ sanitize_text_field( $value['terms'] ) ];
 					$meta_numeric_or[] = [
 						'key'     => sanitize_key( $value['taxonomy'] ),
@@ -1317,6 +1480,12 @@ class BPFWE_Ajax {
 
 		// Register REST API routes.
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
+
+		// Keep the configured custom field key cache in step with Elementor documents.
+		add_action( 'added_post_meta', [ $this, 'flush_meta_keys_on_meta' ], 10, 3 );
+		add_action( 'updated_post_meta', [ $this, 'flush_meta_keys_on_meta' ], 10, 3 );
+		add_action( 'deleted_post_meta', [ $this, 'flush_meta_keys_on_meta' ], 10, 3 );
+		add_action( 'transition_post_status', [ $this, 'flush_meta_keys_on_status' ], 10, 3 );
 	}
 
 	/**

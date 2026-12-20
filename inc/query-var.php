@@ -38,7 +38,8 @@ function bpfwe_elementor_pre_get_posts( $query ) {
 	if ( ! is_admin() && $query->is_main_query() && is_search() ) {
 		if ( isset( $_GET['post-type'] ) && ! empty( $_GET['post-type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$post_type = sanitize_text_field( wp_unslash( $_GET['post-type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification -- Read-only action for search functionality.
-			if ( post_type_exists( $post_type ) ) {
+			// Only publicly viewable types; others may hold private data (form entries, coupons).
+			if ( post_type_exists( $post_type ) && is_post_type_viewable( $post_type ) ) {
 				$query->set( 'post_type', $post_type );
 			}
 		}

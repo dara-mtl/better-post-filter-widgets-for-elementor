@@ -3,9 +3,9 @@ Contributors: nomade123456
 Donate link: https://wpsmartwidgets.com/donate/
 Tags: elementor, woocommerce, product filter, post filter, ajax filter
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.9.2
+Stable tag: 1.9.5
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -139,6 +139,26 @@ This plugin includes both compressed and uncompressed versions of CSS and JavaSc
 
 == Changelog ==
 
+= 1.9.5 – 2026-12-19 =
+
+* Fix: The filter no longer returns the content of a password-protected page until the visitor has entered its password.
+* Fix: The filter only uses fields starting with an underscore when a filter or sorting widget on the site is set up with them.
+* Fix: The User Meta, Author Meta, Custom Field and Repeater dynamic tags, and the Post widget User Query, now show profile text in square brackets exactly as written.
+* Fix: The Filter widget now keeps search terms containing square brackets exactly as typed on search results pages.
+* Fix: Post widget template items that span several rows fill their full height again.
+
+= 1.9.4 – 2026-12-01 =
+
+* Fix: Post widget pagination, load more and infinite scroll now only follow the widget's own page links on the same site.
+* Fix: Post widget page links in the Elementor editor preview now point to the page being edited.
+
+= 1.9.3 – 2026-11-28 =
+
+* Tweak: Confirmed compatibility with WordPress 7.2.
+* Fix: The Custom Target Selector now only accepts CSS selectors.
+* Fix: The search page post-type parameter now only accepts publicly viewable post types.
+* Security: Hardened selected-term pills, feed layout term links and paginated content loading.
+
 = 1.9.2 – 2026-10-25 =
 
 * Fix: Filtering no longer causes a critical error when the Custom Fonts plugin is active.
@@ -203,6 +223,10 @@ For full changelog, see [Changelog](https://wpsmartwidgets.com/doc/better-post-a
 
 == Upgrade Notice ==
 
-= 1.9.2 =
+= 1.9.5 =
 
-Fixes a conflict with the Custom Fonts plugin during filtering, plus dynamic tag improvements.
+Improves how the filter handles password-protected pages and custom field keys, how the dynamic tags and the Post widget User Query display profile text, and how the Filter widget handles search terms. Updating is recommended.
+
+= 1.9.4 =
+
+Improves how the Post widget loads further pages with pagination, load more and infinite scroll. Updating is recommended.

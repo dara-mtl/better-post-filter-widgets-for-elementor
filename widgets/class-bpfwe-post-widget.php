@@ -9328,6 +9328,14 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 			}
 		}
 
+		// Editor renders run inside wp-admin (post.php, admin-ajax.php); point the links at the edited page instead.
+		if ( is_admin() && false !== strpos( (string) $base, '/wp-admin/' ) ) {
+			$permalink = get_permalink();
+			if ( $permalink ) {
+				$base = add_query_arg( 'page_num', '%#%', $permalink );
+			}
+		}
+
 		return [ $base, $current_page ];
 	}
 
@@ -9759,7 +9767,7 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 						$html_content = str_replace( '#IMAGE#', $image, $html_content );
 
 						echo '<' . esc_attr( $post_html_tag ) . ' class="' . esc_attr( implode( ' ', array_filter( [ 'post-wrapper', $attrs['post']['class'] ] ) ) ) . '" ' . $attrs['post']['attributes'] . ' data-post-id="' . esc_attr( $post_id ) . '" ' . ( $feed_terms ? 'data-term="' . esc_attr( $feed_terms ) . '"' : '' ) . '><div class="inner-content">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						echo wp_kses_post( $html_content );
+						echo BPFWE_Helper::strip_reserved_classes( wp_kses_post( $html_content ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 						echo '
 						</div>
 						</' . esc_attr( $post_html_tag ) . '>';
@@ -10313,13 +10321,13 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 						}
 					} elseif ( $settings['skin_custom_html'] ) {
 						$html_content = $settings['skin_custom_html'];
-						$html_content = str_replace( '#TITLE#', esc_html( get_the_author_meta( 'display_name', $user->ID ) ), $html_content );
+						$html_content = str_replace( '#TITLE#', BPFWE_Helper::protect_profile_text( esc_html( get_the_author_meta( 'display_name', $user->ID ) ), $user->ID ), $html_content );
 						$html_content = str_replace( '#PERMALINK#', esc_url( get_author_posts_url( $user->ID ) ), $html_content );
-						$html_content = str_replace( '#CONTENT#', get_the_author_meta( 'description', $user->ID ), $html_content );
-						$html_content = str_replace( '#EXCERPT#', wp_trim_words( get_the_author_meta( 'description', $user->ID ), 20 ), $html_content );
+						$html_content = str_replace( '#CONTENT#', BPFWE_Helper::protect_profile_text( get_the_author_meta( 'description', $user->ID ), $user->ID ), $html_content );
+						$html_content = str_replace( '#EXCERPT#', BPFWE_Helper::protect_profile_text( wp_trim_words( get_the_author_meta( 'description', $user->ID ), 20 ), $user->ID ), $html_content );
 
 						echo '<' . esc_attr( $post_html_tag ) . ' class="' . esc_attr( implode( ' ', array_filter( [ 'post-wrapper', $attrs['post']['class'] ] ) ) ) . '" ' . $attrs['post']['attributes'] . ' data-post-id="' . esc_attr( $bpfwe_user_id ) . '"><div class="inner-content">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						echo wp_kses_post( $html_content );
+						echo BPFWE_Helper::strip_reserved_classes( wp_kses_post( $html_content ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 						echo '</div>
 						</' . esc_attr( $post_html_tag ) . '>
 						';
@@ -10360,7 +10368,7 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 								[
 									'url'          => $profile_picture_url,
 									'size'         => $image_size,
-									'alt'          => (string) get_the_author_meta( 'display_name', $bpfwe_user_id ),
+									'alt'          => BPFWE_Helper::protect_profile_text( (string) get_the_author_meta( 'display_name', $bpfwe_user_id ), $bpfwe_user_id ),
 									'fallback_url' => $default_image_url,
 									'swiper_lazy'  => (bool) $lazy_load,
 								]
@@ -10393,18 +10401,18 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 							// Display Name.
 							if ( 'Display Name' === $item['post_content'] ) {
 								if ( $item['display_name_url'] && ! empty( $permalink ) ) {
-									echo '<' . esc_attr( $html_header_tag ) . ' class="user-display-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '"><a href="' . esc_url( $permalink ) . '" ' . esc_attr( $new_tab ) . '>' . esc_html( $user->display_name ) . '</a></' . esc_attr( $html_header_tag ) . '>';
+									echo '<' . esc_attr( $html_header_tag ) . ' class="user-display-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '"><a href="' . esc_url( $permalink ) . '" ' . esc_attr( $new_tab ) . '>' . BPFWE_Helper::protect_profile_text( esc_html( $user->display_name ), $user->ID ) . '</a></' . esc_attr( $html_header_tag ) . '>';
 								} else {
-									echo '<' . esc_attr( $html_header_tag ) . ' class="user-display-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . esc_html( $user->display_name ) . '</' . esc_attr( $html_header_tag ) . '>';
+									echo '<' . esc_attr( $html_header_tag ) . ' class="user-display-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . BPFWE_Helper::protect_profile_text( esc_html( $user->display_name ), $user->ID ) . '</' . esc_attr( $html_header_tag ) . '>';
 								}
 							}
 
 							// Display Full Name.
 							if ( 'Full Name' === $item['post_content'] ) {
 								if ( $item['display_name_url'] && ! empty( $permalink ) ) {
-									echo '<' . esc_attr( $html_header_tag ) . ' class="user-full-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '"><a href="' . esc_url( $permalink ) . '" ' . esc_attr( $new_tab ) . '>' . esc_html( $user->first_name . ' ' . $user->last_name ) . '</a></' . esc_attr( $html_header_tag ) . '>';
+									echo '<' . esc_attr( $html_header_tag ) . ' class="user-full-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '"><a href="' . esc_url( $permalink ) . '" ' . esc_attr( $new_tab ) . '>' . BPFWE_Helper::protect_profile_text( esc_html( $user->first_name . ' ' . $user->last_name ), $user->ID ) . '</a></' . esc_attr( $html_header_tag ) . '>';
 								} else {
-									echo '<' . esc_attr( $html_header_tag ) . ' class="user-full-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . esc_html( $user->first_name . ' ' . $user->last_name ) . '</' . esc_attr( $html_header_tag ) . '>';
+									echo '<' . esc_attr( $html_header_tag ) . ' class="user-full-name elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . BPFWE_Helper::protect_profile_text( esc_html( $user->first_name . ' ' . $user->last_name ), $user->ID ) . '</' . esc_attr( $html_header_tag ) . '>';
 								}
 							}
 
@@ -10414,7 +10422,7 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 								$custom_field_val = BPFWE_Helper::is_acf_field( $user_field_key ) ? get_field( $user_field_key, 'user_' . $bpfwe_user_id ) : get_user_meta( $bpfwe_user_id, $user_field_key, true );
 
 								if ( $custom_field_val && ! empty( $item['user_field_key'] ) ) {
-									echo '<div class="post-custom-field elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . wp_kses_post( $custom_field_val ) . '</div>';
+									echo '<div class="post-custom-field elementor-repeater-item-' . esc_attr( $item['_id'] ) . '">' . BPFWE_Helper::protect_profile_text( wp_kses_post( $custom_field_val ), $bpfwe_user_id ) . '</div>';
 								}
 							}
 
@@ -10725,7 +10733,7 @@ class BPFWE_Post_Widget extends \Elementor\Widget_Base {
 
 						echo '
 						<' . esc_attr( $post_html_tag ) . ' class="' . esc_attr( implode( ' ', array_filter( [ 'post-wrapper', $attrs['post']['class'] ] ) ) ) . '" ' . $attrs['post']['attributes'] . ' data-post-id="' . esc_attr( $bpfwe_term_id ) . '"><div class="inner-content">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-						echo wp_kses_post( $html_content );
+						echo BPFWE_Helper::strip_reserved_classes( wp_kses_post( $html_content ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 						echo '
 						</div>
 						</' . esc_attr( $post_html_tag ) . '>

@@ -545,6 +545,7 @@ input[type="radio"]:checked + span .bpfwe-swatch {
 }
 
 .row-span-expand .inner-content>div:first-child,
+.row-span-expand .inner-content>.elementor,
 .row-span-expand .inner-content .e-parent {
 	min-height: var(--min-height, 100%);
 	height: 100%;

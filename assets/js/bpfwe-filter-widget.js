@@ -111,10 +111,31 @@
 			return widgetID ? '[data-id="' + widgetID + '"]' : '';
 		}
 
+		// Escape text for HTML strings.
+		function bpfweEscHtml( value ) {
+			return String( value ).replace( /[&<>"']/g, function ( c ) {
+				return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ c ];
+			} );
+		}
+
+		// A target must be a CSS selector, never HTML: querySelectorAll() does not parse markup.
+		function bpfweIsSelector( s ) {
+			if ( typeof s !== 'string' || !s.length || /[<>]/.test( s ) ) {
+				return false;
+			}
+
+			try {
+				return document.querySelectorAll( s ).length > 0;
+			} catch ( e ) {
+				return false;
+			}
+		}
+
 		// Resolve the post widget(s) this widget drives.
 		function bpfweResolveTargets( $widget ) {
 			var settings = $widget.data( 'settings' ) || {};
-			var raw = settings.target_widget || settings.target_selector || '';
+			var targetWidget = typeof settings.target_widget === 'string' ? settings.target_widget : '';
+			var raw = /^\[data-id="[a-z0-9]+"\]$/i.test( targetWidget ) ? targetWidget : ( settings.target_selector || '' );
 
 			if ( typeof raw !== 'string' ) {
 				raw = '';
@@ -132,15 +153,7 @@
 			var resolved = raw.split( ',' ).map( function ( s ) {
 				return s.trim();
 			} ).filter( function ( s ) {
-				if ( !s.length ) {
-					return false;
-				}
-
-				try {
-					return $( s ).length > 0;
-				} catch ( e ) {
-					return false;
-				}
+				return bpfweIsSelector( s );
 			} );
 
 			if ( !resolved.length ) {
@@ -1922,13 +1935,13 @@
 								return '';
 							}
 
-							return `<span class="bpfwe-term-pill" data-range="true" data-min="${minName}" data-max="${maxName}" data-widget-id="${widgetInteractionID}">
-								<span class="bpfwe-term-remove" data-widget-id="${widgetInteractionID}">×</span> ${item.label}
+							return `<span class="bpfwe-term-pill" data-range="true" data-min="${bpfweEscHtml( minName )}" data-max="${bpfweEscHtml( maxName )}" data-widget-id="${bpfweEscHtml( widgetInteractionID )}">
+								<span class="bpfwe-term-remove" data-widget-id="${bpfweEscHtml( widgetInteractionID )}">×</span> ${bpfweEscHtml( item.label )}
 							</span>`;
 						}
 
-						return `<span class="bpfwe-term-pill" data-term="${item.value}">
-							<span class="bpfwe-term-remove" data-widget-id="${widgetInteractionID}">×</span> ${item.label}
+						return `<span class="bpfwe-term-pill" data-term="${bpfweEscHtml( item.value )}">
+							<span class="bpfwe-term-remove" data-widget-id="${bpfweEscHtml( widgetInteractionID )}">×</span> ${bpfweEscHtml( item.label )}
 						</span>`;
 					}).join('');
 

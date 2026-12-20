@@ -28,6 +28,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 class BPFWE_Filter_Widget extends \Elementor\Widget_Base {
 
 	/**
+	 * Get frontend settings, with the target selector reduced to a plain CSS selector.
+	 *
+	 * @return array
+	 */
+	public function get_frontend_settings() {
+		return \BPFWE\Inc\Classes\BPFWE_Helper::sanitize_frontend_target_settings( parent::get_frontend_settings() );
+	}
+
+	/**
 	 * Get widget name.
 	 *
 	 * Retrieve Filter Widget widget name.
@@ -4386,7 +4395,7 @@ class BPFWE_Filter_Widget extends \Elementor\Widget_Base {
 
 				// Add current search query.
 				if ( is_search() ) {
-					echo '<input type="hidden" name="archive_search_query" value="' . esc_attr( get_search_query() ) . '">';
+					echo '<input type="hidden" name="archive_search_query" value="' . str_replace( [ '[', ']' ], [ '&#x5B;', '&#x5D;' ], esc_attr( get_search_query() ) ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped with esc_attr() first.
 				}
 			}
 
